@@ -1,9 +1,9 @@
 """The write tool: creating a note, and only that.
 
 Registered only when the operator has said where notes may go
-(``SBJ_WRITE_NOTEBOOKS``); without it the server is read-only and a client can't
-even see a write tool. What the tool can do is deliberately narrow: add one new
-note to a notebook on that list. It never edits, moves or deletes anything:
+(``SBJ_WRITE_NOTEBOOKS``); without it a client can't even see this tool. What the
+tool can do is deliberately narrow: add one new note to a notebook on that list.
+It never edits, moves or deletes anything:
 changing a note is tools/edit.py's, under a setting of its own.
 
 The human check on each note is the client's own approval prompt for this call,

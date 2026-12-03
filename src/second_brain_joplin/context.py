@@ -64,7 +64,7 @@ class AppContext:
     async def write_targets(self) -> WriteTargets:
         """The notebooks a note may be created in, resolved against Joplin now.
 
-        Empty when the server is read-only. Raises :class:`NotebookFilterError`
+        Empty when note creation is off. Raises :class:`NotebookFilterError`
         when the notebook settings don't resolve; the write tool must then refuse.
         """
         return await current_write_targets(self.client, self.settings)

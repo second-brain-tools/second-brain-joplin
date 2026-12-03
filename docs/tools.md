@@ -622,7 +622,7 @@ ones that need you.
 | `Joplin rejected the request — check that JOPLIN_API_TOKEN is set and matches the token in Joplin's Web Clipper settings.` | The token is missing or wrong |
 | `The requested Joplin resource was not found.` | No note has that id, or the filter hides it |
 | `Joplin returned an unexpected response (HTTP <status>).` | Joplin answered with an error of its own |
-| `The server's notebook settings (…) don't match Joplin's notebooks, so this is refused until they are fixed. …` | A notebook named in `SBJ_NOTEBOOKS`, `SBJ_EXCLUDE_NOTEBOOKS` or `SBJ_WRITE_NOTEBOOKS` was renamed or deleted. The client isn't told which one |
+| `The server's notebook settings (…) don't match Joplin's notebooks, so this is refused until they are fixed. …` | A notebook named in `SBJ_NOTEBOOKS`, `SBJ_EXCLUDE_NOTEBOOKS`, `SBJ_WRITE_NOTEBOOKS` or `SBJ_EDIT_NOTEBOOKS` was renamed, deleted or duplicated. The client isn't told which one |
 | `Semantic search needs the optional '<package>' dependency. …` | The `[semantic]` install is missing |
 | `Unknown SBJ_EMBEDDING_BACKEND …` / `Unknown SBJ_VECTOR_STORE …` | A semantic setting has a value the server doesn't know |
 | `A full rebuild can take longer than a remote tool call may run. …` | `joplin_reindex` with `full: true` over HTTP |

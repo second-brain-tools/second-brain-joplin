@@ -99,8 +99,8 @@ class Settings(BaseModel):
     # Filter variables that are set but list no notebook. "Only these: none" and
     # "no filter" are opposite readings of that, so it is refused, not guessed.
     blank_filter_vars: tuple[str, ...] = ()
-    # Where a note may be created (scope.py); empty means the server is read-only
-    # and registers no write tool at all.
+    # Where a note may be created (scope.py); empty means no tool that creates a
+    # note is registered.
     write_notebooks: tuple[str, ...] = ()
     # Notebooks whose notes may be changed (#82): ids or titles, or `*`; empty means
     # no tool that changes a note is registered. Separate from write_notebooks, which

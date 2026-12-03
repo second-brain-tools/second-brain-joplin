@@ -6,6 +6,15 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- **Help and comments that had fallen behind `SBJ_EDIT_NOTEBOOKS`.** `notebooks --help`
+  names the `editable` marks and that setting. `restore --help` says that only `--pick`
+  needs Joplin running: listing a note's kept copies does not. `.env.example` no longer
+  says the server is read-only without `SBJ_WRITE_NOTEBOOKS`, since notes can still be
+  changed under `SBJ_EDIT_NOTEBOOKS`. The error table in `docs/tools.md` names all four
+  notebook settings, and a duplicated notebook as a cause.
+
 ## [1.4.0]
 
 ### Added
