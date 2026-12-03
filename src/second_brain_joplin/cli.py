@@ -108,10 +108,11 @@ def build_parser() -> argparse.ArgumentParser:
     )
     notebooks = subparsers.add_parser(
         "notebooks",
-        help="List the notebooks with their ids, and which are visible or writable.",
+        help="List the notebooks with their ids, and which are visible, writable or editable.",
         description=(
-            "Print every notebook with its id and note count, marked hidden, visible or "
-            "writable under SBJ_NOTEBOOKS, SBJ_EXCLUDE_NOTEBOOKS and SBJ_WRITE_NOTEBOOKS. "
+            "Print every notebook with its id and note count, marked hidden, visible, "
+            "writable, editable or writable+editable under SBJ_NOTEBOOKS, "
+            "SBJ_EXCLUDE_NOTEBOOKS, SBJ_WRITE_NOTEBOOKS and SBJ_EDIT_NOTEBOOKS. "
             "Use it to find the ids for those variables, and to check them before a "
             "client sees through them. With note creation on, it also says when "
             "SBJ_ASK_EVERY_TIME is off. "
@@ -129,7 +130,8 @@ def build_parser() -> argparse.ArgumentParser:
             "(SBJ_UNDO_DIR). With a note's id alone this lists those copies, newest "
             "first, without their text; --pick N puts copy N back (its text, and its "
             "title if that changed). The restore is kept as a change of its own, so it "
-            "can be undone the same way. Needs Joplin Desktop running."
+            "can be undone the same way. --pick needs Joplin Desktop running; listing "
+            "the copies does not."
         ),
     )
     restore.add_argument("note_id", help="the note's 32-character id")
