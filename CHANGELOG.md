@@ -8,6 +8,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Fixed
 
+- **The pm-framework link in `docs/project-management.md`** points at the framework on
+  GitLab; its GitHub repository has been deleted.
 - **Help and comments that had fallen behind `SBJ_EDIT_NOTEBOOKS`.** `notebooks --help`
   names the `editable` marks and that setting. `restore --help` says that only `--pick`
   needs Joplin running: listing a note's kept copies does not. `.env.example` no longer

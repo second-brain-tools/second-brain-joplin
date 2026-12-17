@@ -4,7 +4,7 @@
 of work is carried by the issue-form templates (and the `epic` label for epics),
 labels describe *where/what* it touches, and milestones describe *when* it ships.
 This document explains how to use them. It follows the **personal edition** of the
-[pm-framework](https://github.com/mkzsystems/pm-framework); this is a personal
+[pm-framework](https://gitlab.jomkz.com/mkzsystems/pm-framework); this is a personal
 GitHub account, so org-level native issue types are not available.
 
 The declarative label/milestone spec lives in
