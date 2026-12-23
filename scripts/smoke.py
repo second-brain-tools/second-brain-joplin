@@ -260,8 +260,12 @@ async def check_http(server: Server, joplin_down: dict[str, str]) -> None:
     async with serving_http(server, joplin_down) as (address, health):
         if not check(health is not None, "http: the server starts with --no-auth on loopback"):
             return
+        # 1.5.0 added a count, null while Joplin is down; older releases have none.
+        assert health is not None  # checked above
+        status, body = health
+        extra = {"not_decrypted": None} if "not_decrypted" in body else {}
         check(
-            health == (503, {"server": True, "joplin": False}),
+            (status, body) == (503, {"server": True, "joplin": False} | extra),
             "http: /healthz reports Joplin down with 503",
             str(health),
         )

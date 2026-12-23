@@ -6,8 +6,41 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [1.5.0] — Not decrypted yet
+
+### Added
+
+- **Notes Joplin hasn't decrypted yet are counted instead of passing for empty**
+  (#117, #119). With end-to-end encryption on, `joplin_overview`, `joplin_search`,
+  `joplin_recent`, `joplin_list_notes` and `joplin_reindex` return
+  `not_decrypted`, how many were left out, and `joplin_read_notes` lists their ids
+  there. `/healthz` gives the count too (up to 100, without changing its status),
+  so a locked Joplin can be noticed from outside, and the background sync logs it.
+- **A new note says when it may not sync** (#120). `joplin_create_note` and
+  `joplin_create_notes` return a `warning` when the server's Joplin holds notes it
+  hasn't decrypted. The note is saved either way. Joplin's API doesn't say whether
+  it is locked, so one case goes unseen:
+  [what the warning can't see](docs/configuration.md#end-to-end-encryption).
+- **[End-to-end encryption](docs/configuration.md#end-to-end-encryption)** in the
+  docs (#118): what the server's Joplin needs, and why to name notebooks by id.
+
+### Changed
+
+- **`joplin_overview`, `joplin_search` and `joplin_recent` return an object,**
+  `{"result": [...], "not_decrypted": 0}`. MCP structured content already had the
+  list under `result`, so a client that reads that sees one more field. A client
+  that parses the JSON text finds the object there now, where the list was.
+- **The server starts when a notebook setting names a title Joplin may not have
+  decrypted yet** (#118). It logs a warning, and the tools that need the setting
+  refuse until the title can be read. It used to stop with "no notebook is titled".
+- **second-brain-core 0.3** is required.
+
 ### Fixed
 
+- **Reading a note that isn't decrypted yet is refused, with the reason** (#116).
+  It used to come back as a note with no text, which looked like a lost one.
+- **The notebook-settings error names the real cause** (#118) when Joplin hasn't
+  decrypted its notebooks, instead of saying the setting is wrong.
 - **The pm-framework link in `docs/project-management.md`** points at the framework on
   GitLab; its GitHub repository has been deleted.
 - **Help and comments that had fallen behind `SBJ_EDIT_NOTEBOOKS`.** `notebooks --help`
@@ -705,7 +738,8 @@ Initial project skeleton — the MCP server starts and all tools are stubbed.
 - Documentation: install, notebook structure (PARA), project management,
   releasing runbook, security policy, and an inspiration/reference note.
 
-[Unreleased]: https://github.com/second-brain-tools/second-brain-joplin/compare/v1.4.0...HEAD
+[Unreleased]: https://github.com/second-brain-tools/second-brain-joplin/compare/v1.5.0...HEAD
+[1.5.0]: https://github.com/second-brain-tools/second-brain-joplin/compare/v1.4.0...v1.5.0
 [1.4.0]: https://github.com/second-brain-tools/second-brain-joplin/compare/v1.3.1...v1.4.0
 [1.3.1]: https://github.com/second-brain-tools/second-brain-joplin/compare/v1.3.0...v1.3.1
 [1.3.0]: https://github.com/second-brain-tools/second-brain-joplin/compare/v1.2.0...v1.3.0

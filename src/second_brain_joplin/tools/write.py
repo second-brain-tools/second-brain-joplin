@@ -56,6 +56,28 @@ WRITES_OFF_MESSAGE = (
 )
 
 
+NOT_SYNCING_MESSAGE = (
+    "Saved on the server's Joplin, but it may not reach your other devices yet: that Joplin "
+    "holds notes it hasn't decrypted, so it may be locked or lack the encryption password. "
+    "It syncs once Joplin there is unlocked."
+)
+
+
+async def sync_warning(client: JoplinClient) -> str | None:
+    """A warning when the server's Joplin looks unable to encrypt, and so to sync, a note.
+
+    Joplin's API doesn't say whether its encryption key is loaded, so this goes by what
+    can be seen: notes synced in that it hasn't decrypted. A Joplin that is locked and has
+    received nothing since looks fine here. Asked after the note is saved, and never a
+    failure of its own.
+    """
+    try:
+        waiting = await client.count_not_decrypted(max_items=1)
+    except JoplinError:
+        return None
+    return NOT_SYNCING_MESSAGE if waiting else None
+
+
 def _refusal(targets: WriteTargets) -> ToolError:
     """The one answer for any notebook a note can't go into.
 
@@ -142,6 +164,7 @@ def register(mcp: FastMCP, *, max_chars: int, ask_every_time: bool = True) -> No
         Use it only for a note the user asked for, and first tell them the
         notebook, the title and what the note will say. It adds a note and
         nothing else: to change a note, use joplin_edit_note where it exists.
+        If the result has a ``warning``, tell the user.
         """
         app = app_context(ctx)
         note_title = clean_title(title)
@@ -151,7 +174,8 @@ def register(mcp: FastMCP, *, max_chars: int, ask_every_time: bool = True) -> No
             raise tool_error(exc) from exc
         notebook_id, notebook_title = resolve_target(notebook, targets)
 
-        return await create_one(app, notebook_id, notebook_title, note_title, body)
+        made = await create_one(app, notebook_id, notebook_title, note_title, body)
+        return made.model_copy(update={"warning": await sync_warning(app.client)})
 
 
 class Unconfirmed(ToolError):
@@ -312,7 +336,7 @@ def register_many(
         any is written: one bad notebook or title refuses the whole call. Notes
         are written in order; if one fails, writing stops there and the result
         says which notes exist. Sending the same call again creates only the
-        notes that are missing.
+        notes that are missing. If the result has a ``warning``, tell the user.
         """
         if len(notes) > max_notes:
             raise ToolError(f"This server creates at most {max_notes} notes in one call.")
@@ -377,7 +401,7 @@ def register_many(
         # Nothing exists and nothing is in doubt: a plain failure, as for one note.
         if all(r.outcome in ("failed", "not_attempted") for r in results):
             raise ToolError(results[0].reason or "No note was created.")
-        return CreatedNotes(notes=results)
+        return CreatedNotes(notes=results, warning=await sync_warning(app.client))
 
 
 async def _landed(client: JoplinClient, note_id: str) -> bool | None:

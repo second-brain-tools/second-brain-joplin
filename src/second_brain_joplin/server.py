@@ -69,8 +69,22 @@ async def joplin_answers() -> bool:
         await client.aclose()
 
 
-# Two booleans, 503 when Joplin is down (second_brain_core.health). Not cached.
-healthz = make_healthz(joplin_answers, "joplin")
+async def notes_not_decrypted() -> int:
+    """How many notes Joplin hasn't decrypted yet, up to 100, for ``/healthz``.
+
+    A count that stays above 0 means the server's Joplin is locked or lacks the
+    encryption password. Asked of Joplin itself, so it needs no semantic index. One
+    page at most: the route is not behind sign-in, so it must stay cheap.
+    """
+    client = JoplinClient(Settings.from_env())
+    try:
+        return await client.count_not_decrypted()
+    finally:
+        await client.aclose()
+
+
+# Two booleans, 503 when Joplin is down, and a count (second_brain_core.health). Not cached.
+healthz = make_healthz(joplin_answers, "joplin", counts={"not_decrypted": notes_not_decrypted})
 
 
 def create_server(

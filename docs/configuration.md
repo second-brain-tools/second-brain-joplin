@@ -126,7 +126,8 @@ These apply to every tool, over stdio and HTTP alike.
   written to, whatever `SBJ_WRITE_NOTEBOOKS` lists.
 - **A setting that doesn't match Joplin's notebooks is refused,** never read as
   "everything". The server won't start (when Joplin isn't answering at start-up
-  it starts, and checks on every call instead). If a notebook is renamed or
+  it starts, and checks on every call instead; the same goes for a title it can't
+  find while some notebooks [aren't decrypted yet](#end-to-end-encryption)). If a notebook is renamed or
   deleted while it runs, a wrong filter makes every tool refuse, a wrong
   `SBJ_WRITE_NOTEBOOKS` makes note creation refuse, and a wrong
   `SBJ_EDIT_NOTEBOOKS` makes the tools that change notes refuse, until the
@@ -166,6 +167,38 @@ The rules in full:
 [Choosing which notebooks are exposed](remote-access.md#choosing-which-notebooks-are-exposed),
 [Creating notes](remote-access.md#creating-notes) and
 [Changing notes](remote-access.md#changing-notes).
+
+## End-to-end encryption
+
+Joplin can encrypt what it syncs. The server never sees the encryption password
+and has no setting for it: it reads what Joplin on its own machine has decrypted.
+So that Joplin needs the master password, and has to be unlocked again after
+anything that makes it forget it.
+
+- **Name notebooks by id.** Joplin encrypts titles too. Until it has decrypted the
+  notebooks, a setting that names a title can't be checked, so every tool that
+  depends on it refuses. Ids are never encrypted. A server that starts in that
+  state logs a warning and checks on every call.
+- **A note that isn't decrypted yet is never shown as empty.** Reading or changing
+  it is refused with a message that says why. Lists and searches leave it out and
+  count it in `not_decrypted` ([tools.md](tools.md)), and the semantic index takes
+  it in at a later sync.
+- **A new note is saved even when Joplin may be locked,** and comes back with a
+  `warning`: Joplin doesn't sync a note it can't encrypt.
+- **To watch for it,** `/healthz` gives the same count in
+  [HTTP mode](remote-access.md#how-it-behaves).
+- **The copies on this machine aren't encrypted.** Encryption covers what Joplin
+  syncs. Joplin's own database, the semantic index and the copies kept before a
+  change are readable on the server's disk; use disk encryption for those.
+
+**What the warning can't see.** Joplin's API doesn't say whether it is locked, so
+the server goes by the notes: any that aren't decrypted yet mean Joplin may be
+locked. A locked Joplin that holds none gives no warning. That happens when
+encryption is turned on from another device while the server's Joplin has only
+readable notes: its sync then stops before it receives an encrypted one. So give
+the server's Joplin the password as soon as you turn encryption on, and check that
+it syncs. This was checked with the Joplin 3.7.1 terminal app in December 2026.
+Joplin Desktop wasn't tested.
 
 ## Changing notes
 
@@ -305,6 +338,8 @@ visible   0b7e3f9a1c2d4e5f8a7b6c5d4e3f2a1b    Projects (31)
 With `SBJ_EDIT_NOTEBOOKS` set, the `Changing notes:` line says where notes may be changed
 (`Changing notes: allowed in the 2 marked editable.`), and a notebook that takes
 both new notes and changes is marked `writable+editable`.
+
+A notebook Joplin hasn't decrypted yet is marked `[not decrypted yet]`.
 
 It lists hidden notebooks too, because this is your own terminal. When the
 settings don't match Joplin's notebooks, it still prints the tree, with `?` for

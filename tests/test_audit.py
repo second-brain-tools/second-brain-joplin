@@ -75,6 +75,14 @@ def _mock_search() -> None:
             200, json={"items": [{"id": "n1", "title": "T", "body": NOTE_TEXT}], "has_more": False}
         )
     )
+    mock_all_decrypted()
+
+
+def mock_all_decrypted() -> None:
+    """Joplin has no note it hasn't decrypted: what a search asks after its hits (#117)."""
+    respx.get(f"{BASE_URL}/notes").mock(
+        return_value=httpx.Response(200, json={"items": [], "has_more": False})
+    )
 
 
 async def _search_as_john(running: ASGIServer) -> None:

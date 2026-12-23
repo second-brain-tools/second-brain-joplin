@@ -23,7 +23,13 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 
 from .config import Settings
-from .errors import JoplinError, JoplinNotFoundError, NotebookFilterError
+from .errors import (
+    JoplinError,
+    JoplinNotDecryptedError,
+    JoplinNotFoundError,
+    NotebookFilterError,
+    NotebooksNotDecryptedError,
+)
 from .joplin_client import JoplinClient, JsonDict
 
 logger = logging.getLogger("second_brain_joplin.scope")
@@ -88,6 +94,7 @@ class _Notebooks:
 
     def __init__(self, folders: Sequence[JsonDict]) -> None:
         self.ids = {folder["id"] for folder in folders}
+        self._not_decrypted = sum(1 for folder in folders if folder.get("encryption_applied"))
         self._children: dict[str, list[str]] = {}
         self._titled: dict[str, list[str]] = {}
         for folder in folders:
@@ -102,6 +109,14 @@ class _Notebooks:
                 raise NotebookFilterError(f"{variable}: no notebook has the id {entry}")
             return notebook_id
         matches = self._titled.get(entry, [])
+        if not matches and self._not_decrypted:
+            # Its title may be one Joplin can't read yet. An id is never encrypted.
+            raise NotebooksNotDecryptedError(
+                f"{variable}: no notebook is titled {entry!r}, but {self._not_decrypted} "
+                "of Joplin's notebooks haven't been decrypted yet, and it may be one of them. "
+                "Unlock Joplin on this machine, or name notebooks by their ids, which work "
+                "either way"
+            )
         if not matches:
             raise NotebookFilterError(f"{variable}: no notebook is titled {entry!r}")
         if len(matches) > 1:
@@ -138,6 +153,9 @@ class _Notebooks:
 async def visible_note(client: JoplinClient, scope: NotebookScope, note_id: str) -> JsonDict:
     """A note the scope lets through, with its body; JoplinNotFoundError otherwise.
 
+    A visible note that Joplin hasn't decrypted yet raises JoplinNotDecryptedError:
+    its empty text would read as a note with nothing in it.
+
     With a filter set, the note's notebook is asked for first and checked before the
     body is: Joplin answers a request for a locked note's body with "locked", and a
     hidden note must get the answer a missing note gets.
@@ -149,6 +167,8 @@ async def visible_note(client: JoplinClient, scope: NotebookScope, note_id: str)
     note = await client.get_note(note_id)
     if not scope.allows_note(note):  # it moved between the two requests
         raise JoplinNotFoundError()
+    if note.get("encryption_applied"):
+        raise JoplinNotDecryptedError()
     return note
 
 
@@ -285,7 +305,7 @@ async def check_at_startup(settings: Settings) -> None:
     Joplin isn't answering there is nothing to check against, so the server
     starts anyway: every call resolves the settings again and refuses if they are
     wrong, which keeps the server's start independent of Joplin's without ever
-    failing open.
+    failing open. The same goes for a Joplin that hasn't decrypted its notebooks yet.
     """
     refuse_blank_filter(settings)  # wrong whatever Joplin says, so it needn't be asked
     if not settings.notebook_filter_set:
@@ -305,9 +325,17 @@ async def check_at_startup(settings: Settings) -> None:
         return
     finally:
         await client.aclose()
-    scope = scope_of(settings, folders)
-    targets = write_targets_of(settings, folders)
-    editable = edit_targets_of(settings, folders)
+    try:
+        scope = scope_of(settings, folders)
+        targets = write_targets_of(settings, folders)
+        editable = edit_targets_of(settings, folders)
+    except NotebooksNotDecryptedError as exc:
+        logger.warning(
+            "the notebook settings couldn't be checked at start-up, and are checked "
+            "again on every call: %s",
+            exc.detail,
+        )
+        return
     if scope.visible is not None:
         logger.info("notebook filter: %d of %d notebooks visible", len(scope.visible), len(folders))
     if settings.writes_enabled:

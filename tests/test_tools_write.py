@@ -687,8 +687,9 @@ async def test_a_failed_request_is_not_remembered(
         requests_before = len(vault.joplin.requests)
         result = (await client.call_tool("joplin_create_note", args)).structured_content
     assert result["already_created"] is False
-    # Notebook list, then the POST: no look-up of an id that was never created.
-    assert vault.joplin.requests[requests_before:] == ["/folders", "POST /notes"]
+    # Notebook list, the POST, and whether this Joplin can sync it (#120): no look-up of
+    # an id that was never created.
+    assert vault.joplin.requests[requests_before:] == ["/folders", "POST /notes", "/notes"]
 
 
 # -- the record it leaves --------------------------------------------------------

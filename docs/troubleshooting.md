@@ -113,6 +113,20 @@ second-brain-joplin notebooks            # add --env-file <file> if the server u
 It names the entry that is wrong and lists every notebook's id. Fix the setting
 and restart the server. Ids don't break when a notebook is renamed.
 
+**"The server's Joplin hasn't decrypted all its notebooks yet".** A notebook
+setting names a title, and Joplin holds notebooks whose titles it can't read yet.
+Unlock Joplin on the server's machine (next entry). To stop depending on it, name
+notebooks by id: ids are never encrypted.
+
+<a id="not-decrypted"></a>
+**"This note exists, but the server's Joplin hasn't decrypted it yet".** The note
+was synced in encrypted. It isn't empty, and nothing is lost.
+
+- Right after a sync, or after Joplin starts, it can still be decrypting. Try
+  again in a few minutes.
+- If it lasts, open Joplin on the server's machine and give it the master password
+  (**Tools → Options → Encryption**).
+
 **The server won't start, with "set, but lists no notebook".** A filter
 variable is set to nothing (`SBJ_NOTEBOOKS=`). Give it a notebook, or remove the
 variable to have no filter.
@@ -140,6 +154,12 @@ or a `notebook:` filter for the notebook you mean.
 **A whole notebook is missing.** It is hidden by `SBJ_NOTEBOOKS` or
 `SBJ_EXCLUDE_NOTEBOOKS`. `second-brain-joplin notebooks` shows which notebooks
 are visible.
+
+**A result has `not_decrypted` above 0.** That many notes or notebooks were left
+out because the server's Joplin hasn't decrypted them yet. A count that falls is
+Joplin catching up. One that stays is a Joplin without its password, or an item
+it can't decrypt: see
+["This note exists, but …"](#not-decrypted).
 
 **A note outside every notebook is missing.** Once a filter is set, a note that
 is in no notebook is hidden.
@@ -228,6 +248,13 @@ minutes isn't created twice.
 **The new note isn't on your other devices.** It is created in the Joplin on the
 server's machine and reaches the others at that Joplin's next sync.
 
+**A created note came with a `warning`.** The note is saved. The server's Joplin
+holds notes it hasn't decrypted, so it may not be able to encrypt the new one, and
+Joplin doesn't sync a note it can't encrypt. Unlock Joplin on the server's machine
+and synchronise it. Don't create the note again. The warning can also appear for
+a few minutes while an unlocked Joplin is still decrypting, and there is
+[one case it can't see](configuration.md#end-to-end-encryption).
+
 ## Changing notes
 
 **"This note's notebook isn't one whose notes can be changed. Those are: …"**
@@ -275,8 +302,10 @@ Check the server from its own machine first:
 curl -s http://127.0.0.1:8775/healthz
 ```
 
-`{"server":true,"joplin":true}` means both are up. `"joplin":false` (with status
-503) means the server runs and Joplin isn't answering. No answer means the
+`{"server":true,"joplin":true,"not_decrypted":0}` means both are up.
+`"joplin":false` (with status 503) means the server runs and Joplin isn't
+answering. `not_decrypted` staying above 0 means Joplin runs and needs its
+encryption password ([what to do](#not-decrypted)); it doesn't change the status. No answer means the
 server isn't running: look at its log.
 
 **The server refuses to start.** HTTP mode won't start in a state that could

@@ -248,7 +248,9 @@ class JoplinClient:
 
     async def get_folders(self) -> list[JsonDict]:
         """Return all notebooks (Joplin folders) with their hierarchy."""
-        return await self._get_paginated("/folders", {"fields": "id,title,parent_id"})
+        return await self._get_paginated(
+            "/folders", {"fields": "id,title,parent_id,encryption_applied"}
+        )
 
     async def get_notes_index(self) -> list[JsonDict]:
         """Return every note's id and parent, for tallying notebook counts."""
@@ -285,7 +287,7 @@ class JoplinClient:
         """
         return await self._get_paginated(
             f"/folders/{folder_id}/notes",
-            {"fields": "id,title,updated_time,is_todo,is_conflict,parent_id"},
+            {"fields": "id,title,updated_time,is_todo,is_conflict,parent_id,encryption_applied"},
         )
 
     async def get_note_tags(self, note_id: str) -> list[JsonDict]:
@@ -304,7 +306,11 @@ class JoplinClient:
         """Keyword-search notes, returning the first ``limit`` hits ``keep`` lets through."""
         return await self._get_paginated(
             "/search",
-            {"query": query, "type": "note", "fields": "id,title,body,parent_id,updated_time"},
+            {
+                "query": query,
+                "type": "note",
+                "fields": "id,title,body,parent_id,updated_time,encryption_applied",
+            },
             max_items=limit,
             keep=keep,
             max_pages=max_pages,
@@ -321,7 +327,7 @@ class JoplinClient:
         return await self._get_paginated(
             "/notes",
             {
-                "fields": "id,title,updated_time,parent_id",
+                "fields": "id,title,updated_time,parent_id,encryption_applied",
                 "order_by": "updated_time",
                 "order_dir": "DESC",
             },
@@ -329,6 +335,28 @@ class JoplinClient:
             keep=keep,
             stop=lambda note: note.get("updated_time", 0) < since_ms,
         )
+
+    async def count_not_decrypted(
+        self, *, keep: ItemTest | None = None, max_pages: int = 1, max_items: int | None = None
+    ) -> int:
+        """How many notes this Joplin holds and hasn't decrypted yet, of those ``keep`` allows.
+
+        Sorted so that they come first, the walk ends at the first decrypted note: one
+        request when there are none. Counts no further than ``max_pages`` of 100.
+        """
+        found = await self._get_paginated(
+            "/notes",
+            {
+                "fields": "id,parent_id,encryption_applied",
+                "order_by": "encryption_applied",
+                "order_dir": "DESC",
+            },
+            keep=keep,
+            stop=lambda note: not note.get("encryption_applied"),
+            max_pages=max_pages,
+            max_items=max_items,
+        )
+        return len(found)
 
     async def note_exists(self, note_id: str) -> bool:
         """True if a note with this id exists (trash and conflicts aside)."""

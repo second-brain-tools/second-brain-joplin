@@ -12,9 +12,11 @@ __all__ = [
     "JoplinAuthError",
     "JoplinConnectionError",
     "JoplinError",
+    "JoplinNotDecryptedError",
     "JoplinNotFoundError",
     "JoplinUnavailableError",
     "NotebookFilterError",
+    "NotebooksNotDecryptedError",
     "SemanticUnavailableError",
 ]
 
@@ -64,6 +66,24 @@ class JoplinNotFoundError(JoplinError):
         super().__init__(message)
 
 
+NOT_DECRYPTED_MESSAGE = (
+    "This note exists, but the server's Joplin hasn't decrypted it yet, so it can't be read "
+    "or changed. It isn't empty. It will read normally once Joplin on the server's machine "
+    "has the encryption password and has decrypted it."
+)
+
+
+class JoplinNotDecryptedError(JoplinError):
+    """The note was synced in encrypted, and this Joplin hasn't decrypted it.
+
+    Joplin's API gives such a note an empty title and text (or, when it already held
+    the note, the old title), which would pass for a note somebody emptied.
+    """
+
+    def __init__(self, message: str = NOT_DECRYPTED_MESSAGE) -> None:
+        super().__init__(message)
+
+
 class JoplinAPIError(JoplinError):
     """Joplin returned an unexpected error response."""
 
@@ -92,6 +112,22 @@ class NotebookFilterError(FilterError):
 
     MESSAGE = NOTEBOOK_FILTER_MESSAGE
     WHAT = "notebook filter"
+
+
+class NotebooksNotDecryptedError(NotebookFilterError):
+    """A notebook setting names a title, and some notebooks have no readable title yet.
+
+    The setting may well be right: Joplin has synced notebooks it hasn't decrypted, and
+    the one named may be among them. Refused all the same, since nobody can say, but
+    the message doesn't send the operator looking for a mistake in the settings.
+    """
+
+    MESSAGE = (
+        "The server's Joplin hasn't decrypted all its notebooks yet, so the server's notebook "
+        "settings can't be matched to them, and this is refused until it has. Joplin on the "
+        "server's machine may need its encryption password. Settings that name notebooks by "
+        "id don't depend on this."
+    )
 
 
 # SemanticUnavailableError comes from second-brain-core, which builds the search

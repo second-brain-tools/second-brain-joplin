@@ -47,10 +47,11 @@ async def sync_forever(app: AppContext, interval_seconds: float) -> None:
             logger.warning("background index sync failed: %s", type(exc).__name__)
         else:
             logger.info(
-                "background index sync: added=%d updated=%d deleted=%d total=%d",
+                "background index sync: added=%d updated=%d deleted=%d total=%d not_decrypted=%d",
                 stats.added,
                 stats.updated,
                 stats.deleted,
                 stats.total,
+                stats.not_ready,
             )
         await asyncio.sleep(interval_seconds)

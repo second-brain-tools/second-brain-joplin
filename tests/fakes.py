@@ -75,6 +75,7 @@ class FakeJoplin:
         self.post_saves_late = False
         self.post_errors_after_saving = False  # the note is saved, the answer is HTTP 500
         self._late: list[dict[str, Any]] = []
+        self._plain: dict[str, dict[str, Any]] = {}  # what encrypted items said before
         self._next_id = 1
 
     def _new_id(self) -> str:
@@ -104,6 +105,27 @@ class FakeJoplin:
     def move(self, note_id: str, notebook: str) -> None:
         """Move a note to another notebook, leaving its ``updated_time`` alone."""
         self.notes[note_id]["parent_id"] = notebook
+
+    def encrypt(self, item_id: str, *, held: bool = False) -> None:
+        """Make a note or a notebook one that Joplin has synced in and not decrypted.
+
+        As Joplin's API gave them (3.7): an empty title and text. With ``held``, one it
+        already had and that was changed elsewhere: the **old title** stays, the text is
+        empty and a note's ``created_time`` is 0, so it looks like a note somebody emptied.
+        """
+        item = self.notes.get(item_id) or self.folders[item_id]
+        self._plain[item_id] = dict(item)
+        item["encryption_applied"] = 1
+        if not held:
+            item["title"] = ""
+        if "body" in item:
+            item.update(body="", created_time=0)
+
+    def decrypt(self, item_id: str) -> None:
+        """Give an encrypted item its title and text back; its ``updated_time`` stays."""
+        item = self.notes.get(item_id) or self.folders[item_id]
+        kept = {k: v for k, v in self._plain.pop(item_id).items() if k != "updated_time"}
+        item.update(kept, encryption_applied=0)
 
     def land_late(self) -> None:
         """Finish saving the notes whose POST timed out under ``post_saves_late``."""
@@ -220,7 +242,7 @@ class FakeJoplin:
         fields = request.url.params.get("fields", "id,parent_id,title").split(",")
         page = int(request.url.params.get("page", "1"))
         start = (page - 1) * self.page_size
-        chunk = rows[start : start + self.page_size]
+        chunk = [{"encryption_applied": 0, **r} for r in rows[start : start + self.page_size]]
         return httpx.Response(
             200,
             json={
@@ -234,9 +256,10 @@ class FakeJoplin:
 
     def _notes(self, request: httpx.Request) -> httpx.Response:
         rows = list(self.notes.values())
-        if request.url.params.get("order_by") == "updated_time":
+        order_by = request.url.params.get("order_by")
+        if order_by in ("updated_time", "encryption_applied"):
             descending = request.url.params.get("order_dir") == "DESC"
-            rows.sort(key=lambda note: note["updated_time"], reverse=descending)
+            rows.sort(key=lambda note: note.get(order_by, 0), reverse=descending)
         return self._page(request, rows)
 
     def _search(self, request: httpx.Request) -> httpx.Response:

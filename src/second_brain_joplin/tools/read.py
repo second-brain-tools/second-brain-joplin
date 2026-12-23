@@ -9,9 +9,15 @@ from fastmcp.exceptions import ToolError
 from pydantic import Field
 
 from ..context import app_context
-from ..errors import JoplinAPIError, JoplinError, JoplinNotFoundError, NotebookFilterError
+from ..errors import (
+    JoplinAPIError,
+    JoplinError,
+    JoplinNotDecryptedError,
+    JoplinNotFoundError,
+    NotebookFilterError,
+)
 from ..failure import guarded, tool_error
-from ..joplin_client import LOCKED_MESSAGE, JoplinClient, JsonDict
+from ..joplin_client import LOCKED_MESSAGE, ItemTest, JoplinClient, JsonDict
 from ..markdown import SectionError, find_section, section_at
 from ..markdown import outline as _outline
 from ..models import (
@@ -28,10 +34,13 @@ from ..models import (
     ListedNote,
     Note,
     Notebook,
+    NotebookTree,
     NoteListing,
     NotesRead,
+    RecentListing,
     RecentNote,
     SearchResult,
+    SearchResults,
     epoch_ms_to_iso,
     excerpt,
 )
@@ -61,16 +70,38 @@ NoteId = Annotated[
 ]
 
 
+class _Decrypted:
+    """An item test that leaves out what Joplin hasn't decrypted yet, and counts it.
+
+    Such an item has an empty title, or its old one, so shown it would pass for junk or
+    for current. ``keep`` is asked first: what the filter hides is never counted.
+    """
+
+    def __init__(self, keep: ItemTest) -> None:
+        self._keep = keep
+        self.left_out = 0
+
+    def __call__(self, item: JsonDict) -> bool:
+        if not self._keep(item):
+            return False
+        if item.get("encryption_applied"):
+            self.left_out += 1
+            return False
+        return True
+
+
 def _build_overview(
     folders: list[JsonDict], notes_index: list[JsonDict], scope: NotebookScope
-) -> list[Notebook]:
+) -> NotebookTree:
     """Assemble the tree of visible notebooks with per-notebook note counts.
 
     ``folders`` and ``notes_index`` are raw Joplin dicts. A notebook whose parent
     isn't shown (a root, or a visible notebook under one the filter hides) sits
-    at the top of the tree, so a hidden parent's name never appears.
+    at the top of the tree, so a hidden parent's name never appears. The same goes
+    for one whose parent isn't decrypted yet.
     """
-    shown = [folder for folder in folders if scope.allows(folder["id"])]
+    decrypted = _Decrypted(lambda folder: scope.allows(folder["id"]))
+    shown = [folder for folder in folders if decrypted(folder)]
     shown_ids = {folder["id"] for folder in shown}
 
     counts: dict[str, int] = {}
@@ -91,7 +122,8 @@ def _build_overview(
             children=[build(child) for child in children_of.get(folder_id, [])],
         )
 
-    return [build(folder) for folder in shown if folder.get("parent_id", "") not in shown_ids]
+    tree = [build(folder) for folder in shown if folder.get("parent_id", "") not in shown_ids]
+    return NotebookTree(result=tree, not_decrypted=decrypted.left_out)
 
 
 NO_SUCH_NOTEBOOK = "No notebook has that title or id."
@@ -207,8 +239,12 @@ def register(mcp: FastMCP) -> None:
 
     @mcp.tool(annotations=READ_ONLY)
     @guarded
-    async def joplin_overview(ctx: Context) -> list[Notebook]:
-        """List the Joplin notebooks as a tree with note counts."""
+    async def joplin_overview(ctx: Context) -> NotebookTree:
+        """List the Joplin notebooks as a tree with note counts.
+
+        ``not_decrypted`` counts notebooks left out because the server's Joplin
+        hasn't decrypted their names yet.
+        """
         app = app_context(ctx)
         try:
             folders = await app.client.get_folders()
@@ -220,9 +256,7 @@ def register(mcp: FastMCP) -> None:
 
     @mcp.tool(annotations=READ_ONLY)
     @guarded
-    async def joplin_search(
-        ctx: Context, query: str, limit: SearchLimit = 10
-    ) -> list[SearchResult]:
+    async def joplin_search(ctx: Context, query: str, limit: SearchLimit = 10) -> SearchResults:
         """Search notes by keyword, with Joplin's search words.
 
         Each hit has its notebook, when it last changed, a snippet around the
@@ -239,16 +273,26 @@ def register(mcp: FastMCP) -> None:
         ``due:…``, ``sourceurl:…``, ``resource:image/png``. Examples:
         ``notebook:"Work" budget``, ``tag:idea -tag:archived``,
         ``type:todo iscompleted:0``.
+
+        ``not_decrypted`` above 0 means the results may be incomplete: that many
+        notes can't be searched until the server's Joplin has decrypted them.
         """
         app = app_context(ctx)
         terms = notebook_terms(query)
+
+        async def waiting(scope: NotebookScope) -> int:
+            """The visible notes this search couldn't look inside."""
+            return await app.client.count_not_decrypted(
+                keep=scope.allows_note, max_pages=MAX_SEARCH_PAGES
+            )
+
         try:
             if app.settings.notebook_filter_set:
                 folders = await app.client.get_folders()
                 scope = scope_of(app.settings, folders)
             else:
                 folders, scope = [], UNFILTERED
-            keep = scope.allows_note
+            keep: ItemTest = scope.allows_note
             sent = query
             if scope.visible is not None and terms.unread:
                 raise ToolError(
@@ -263,13 +307,14 @@ def register(mcp: FastMCP) -> None:
 
                 allowed = under(matching(terms.include, visible)) if terms.include else None
                 if allowed is not None and not allowed:
-                    return []  # as for a name that matches no notebook at all
+                    # As for a name that matches no notebook at all.
+                    return SearchResults(result=[], not_decrypted=await waiting(scope))
                 excluded = under(matching(terms.exclude, visible))
                 sent = terms.query
                 if not sent:
                     raise ToolError("A search needs words or filters besides -notebook:.")
 
-                def keep(note: JsonDict) -> bool:
+                def in_named(note: JsonDict) -> bool:
                     parent = note.get("parent_id", "")
                     return (
                         scope.allows_note(note)
@@ -277,11 +322,18 @@ def register(mcp: FastMCP) -> None:
                         and parent not in excluded
                     )
 
-            hits = await app.client.search(sent, limit, keep=keep, max_pages=MAX_SEARCH_PAGES)
+                keep = in_named
+
+            hits = await app.client.search(
+                sent, limit, keep=_Decrypted(keep), max_pages=MAX_SEARCH_PAGES
+            )
+            not_decrypted = await waiting(scope)
         except (JoplinError, NotebookFilterError) as exc:
             raise tool_error(exc) from exc
         words = keywords(query)
-        return [_search_result(hit, words) for hit in hits]
+        return SearchResults(
+            result=[_search_result(hit, words) for hit in hits], not_decrypted=not_decrypted
+        )
 
     @mcp.tool(annotations=READ_ONLY)
     @guarded
@@ -379,12 +431,14 @@ def register(mcp: FastMCP) -> None:
         of characters: short notes take what they need, and the rest is split
         over the longer ones. A note cut short has ``next_offset`` set: read the
         rest, or one section of it, with ``joplin_read``. Ids that don't resolve
-        are listed in ``not_found``.
+        are listed in ``not_found``, and notes the server's Joplin hasn't
+        decrypted yet in ``not_decrypted``: those exist and aren't empty.
         """
         app = app_context(ctx)
         wanted = list(dict.fromkeys(note_id_of(ref) for ref in note_ids))
         found: list[tuple[JsonDict, dict[str, Any]]] = []
         not_found: list[str] = []
+        not_decrypted: list[str] = []
         try:
             folders = await app.client.get_folders()
             scope = scope_of(app.settings, folders)
@@ -393,6 +447,9 @@ def register(mcp: FastMCP) -> None:
                     note = await visible_note(app.client, scope, wanted_id)
                 except JoplinNotFoundError:  # missing and hidden alike
                     not_found.append(wanted_id)
+                    continue
+                except JoplinNotDecryptedError:
+                    not_decrypted.append(wanted_id)
                     continue
                 except JoplinAPIError as exc:
                     if str(exc) != LOCKED_MESSAGE:
@@ -420,7 +477,12 @@ def register(mcp: FastMCP) -> None:
                     **details,
                 )
             )
-        return NotesRead(notes=notes, not_found=not_found, budget=READ_NOTES_BUDGET)
+        return NotesRead(
+            notes=notes,
+            not_found=not_found,
+            not_decrypted=not_decrypted,
+            budget=READ_NOTES_BUDGET,
+        )
 
     @mcp.tool(annotations=READ_ONLY)
     @guarded
@@ -444,8 +506,10 @@ def register(mcp: FastMCP) -> None:
         """List the notes in one notebook, a page at a time.
 
         Only the notebook's own notes: ``joplin_overview`` shows its
-        sub-notebooks. Notes in the trash and conflict copies are left out. When
-        ``next_offset`` is set, call again with ``offset=next_offset``.
+        sub-notebooks. Notes in the trash and conflict copies are left out, and so
+        are notes the server's Joplin hasn't decrypted yet, which
+        ``not_decrypted`` counts. When ``next_offset`` is set, call again with
+        ``offset=next_offset``.
         """
         app = app_context(ctx)
         try:
@@ -456,13 +520,14 @@ def register(mcp: FastMCP) -> None:
             rows = await app.client.get_folder_notes(folder_id)
         except (JoplinError, NotebookFilterError) as exc:
             raise tool_error(exc) from exc
-        notes = [
-            row
-            for row in rows
-            if not row.get("is_conflict")
-            and not row.get("deleted_time")
-            and row.get("parent_id", folder_id) == folder_id
-        ]
+        decrypted = _Decrypted(
+            lambda row: (
+                not row.get("is_conflict")
+                and not row.get("deleted_time")
+                and row.get("parent_id", folder_id) == folder_id
+            )
+        )
+        notes = [row for row in rows if decrypted(row)]
         if order == "title":
             notes.sort(key=lambda row: (str(row.get("title", "")).casefold(), row["id"]))
         else:
@@ -483,6 +548,7 @@ def register(mcp: FastMCP) -> None:
             ],
             total=len(notes),
             next_offset=end if end < len(notes) else None,
+            not_decrypted=decrypted.left_out,
         )
 
     @mcp.tool(annotations=READ_ONLY)
@@ -491,20 +557,28 @@ def register(mcp: FastMCP) -> None:
         ctx: Context,
         days: Annotated[int, Field(ge=1, le=MAX_RECENT_DAYS)] = 7,
         limit: Annotated[int, Field(ge=1, le=MAX_RECENT_LIMIT)] = 20,
-    ) -> list[RecentNote]:
-        """List notes modified in the last N days, most recent first."""
+    ) -> RecentListing:
+        """List notes modified in the last N days, most recent first.
+
+        ``not_decrypted`` counts notes left out because the server's Joplin
+        hasn't decrypted them yet.
+        """
         app = app_context(ctx)
         cutoff_ms = int((datetime.now(UTC) - timedelta(days=days)).timestamp() * 1000)
         try:
             scope = await app.scope()
-            notes = await app.client.get_recent(limit, since_ms=cutoff_ms, keep=scope.allows_note)
+            decrypted = _Decrypted(scope.allows_note)
+            notes = await app.client.get_recent(limit, since_ms=cutoff_ms, keep=decrypted)
         except (JoplinError, NotebookFilterError) as exc:
             raise tool_error(exc) from exc
-        return [
-            RecentNote(
-                id=note["id"],
-                title=note.get("title", ""),
-                updated_time=epoch_ms_to_iso(note["updated_time"]),
-            )
-            for note in notes
-        ]
+        return RecentListing(
+            result=[
+                RecentNote(
+                    id=note["id"],
+                    title=note.get("title", ""),
+                    updated_time=epoch_ms_to_iso(note["updated_time"]),
+                )
+                for note in notes
+            ],
+            not_decrypted=decrypted.left_out,
+        )
