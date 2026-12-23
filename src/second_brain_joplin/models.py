@@ -89,10 +89,13 @@ class NotesRead(BaseModel):
 
     A note cut short by the budget has ``next_offset`` set: read the rest with
     ``joplin_read``. ``not_found`` lists the ids that are missing or hidden, alike.
+    ``not_decrypted`` lists the notes that exist and that the server's Joplin hasn't
+    decrypted yet, so they can't be read for now.
     """
 
     notes: list[Note]
     not_found: list[str]
+    not_decrypted: list[str] = []
     budget: int
 
 
@@ -102,6 +105,14 @@ class RecentNote(BaseModel):
     id: str
     title: str
     updated_time: str
+
+
+class RecentListing(BaseModel):
+    """The recent notes. ``not_decrypted`` counts the ones left out because the
+    server's Joplin hasn't decrypted them yet."""
+
+    result: list[RecentNote]
+    not_decrypted: int = 0
 
 
 class SearchResult(BaseModel):
@@ -119,6 +130,14 @@ class SearchResult(BaseModel):
     snippet: str | None = None
     section: str | None = None
     section_heading: str | None = None
+
+
+class SearchResults(BaseModel):
+    """The hits. A search can't look inside notes the server's Joplin hasn't decrypted
+    yet; ``not_decrypted`` says how many of those there are, whatever they hold."""
+
+    result: list[SearchResult]
+    not_decrypted: int = 0
 
 
 class CreatedItem(BaseModel):
@@ -141,9 +160,13 @@ class CreatedItem(BaseModel):
 
 
 class CreatedNotes(BaseModel):
-    """The result of joplin_create_notes: one entry per item, in order."""
+    """The result of joplin_create_notes: one entry per item, in order.
+
+    ``warning`` is set when the notes may not sync yet (see CreatedNote).
+    """
 
     notes: list[CreatedItem]
+    warning: str | None = None
 
 
 class ChangedNote(BaseModel):
@@ -185,13 +208,18 @@ class ListedNote(BaseModel):
 
 
 class NoteListing(BaseModel):
-    """One page of a notebook's own notes. ``next_offset`` is null on the last page."""
+    """One page of a notebook's own notes. ``next_offset`` is null on the last page.
+
+    ``not_decrypted`` counts the notebook's notes left out because the server's Joplin
+    hasn't decrypted them yet; ``total`` doesn't count them.
+    """
 
     notebook_id: str
     notebook: str
     notes: list[ListedNote]
     total: int
     next_offset: int | None = None
+    not_decrypted: int = 0
 
 
 class Notebook(BaseModel):
@@ -201,6 +229,14 @@ class Notebook(BaseModel):
     name: str
     note_count: int
     children: list["Notebook"] = []
+
+
+class NotebookTree(BaseModel):
+    """The notebooks. ``not_decrypted`` counts the ones left out because the server's
+    Joplin hasn't decrypted their names yet."""
+
+    result: list[Notebook]
+    not_decrypted: int = 0
 
 
 class SemanticResult(BaseModel):
@@ -214,20 +250,26 @@ class SemanticResult(BaseModel):
 
 
 class ReindexResult(BaseModel):
-    """Summary of a semantic index sync/rebuild."""
+    """Summary of a semantic index sync/rebuild.
+
+    ``not_decrypted`` is how many notes the server's Joplin hasn't decrypted yet, so
+    they aren't in the index. A later sync takes them in once they are.
+    """
 
     added: int
     updated: int
     deleted: int
     total: int
     model: str
+    not_decrypted: int = 0
 
 
 class CreatedNote(BaseModel):
     """A note the write tool created: where it is and what it is called.
 
     ``already_created`` is True when an identical request made this note in the
-    last few minutes: nothing new was written, and this is that note.
+    last few minutes: nothing new was written, and this is that note. ``warning`` is
+    set when the note is safe on the server's Joplin and may not sync from it yet.
     """
 
     id: str
@@ -239,3 +281,4 @@ class CreatedNote(BaseModel):
     # The text as sent, to check a copy without reading it back.
     chars: int = 0
     body_sha256: str = ""
+    warning: str | None = None

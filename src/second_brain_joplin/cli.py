@@ -292,6 +292,8 @@ def notebook_lines(
             else:
                 mark = "visible" if scope.allows(folder["id"]) else "hidden"
             title = folder.get("title", "")
+            if folder.get("encryption_applied"):  # empty, or the title it had before
+                title = f"{title} [not decrypted yet]".lstrip()
             count = counts.get(folder["id"], 0)
             lines.append(f"{mark:<{width}}  {folder['id']}  {'  ' * depth}{title} ({count})")
             walk(folder["id"], depth + 1)

@@ -30,9 +30,15 @@ What holds for every tool:
 - **Ids are Joplin's:** 32 hexadecimal characters, for notes and notebooks alike.
 - **Times are ISO 8601 in UTC,** for example `2026-11-12T17:09:49.545000+00:00`.
 - **Results are structured.** Each tool declares an output schema, and a result
-  comes back both as JSON text and as MCP structured content. A tool that
-  returns a list wraps it there as `{"result": [...]}`; the examples below show
-  the list itself.
+  comes back both as JSON text and as MCP structured content.
+  `joplin_overview`, `joplin_search` and `joplin_recent` return
+  `{"result": [...], "not_decrypted": 0}` in both. `joplin_semantic_search` and
+  `joplin_changes` return a list, which the structured content wraps as
+  `{"result": [...]}`; the examples show those lists themselves.
+- **What Joplin hasn't decrypted yet is counted, never shown as empty.** With
+  end-to-end encryption on, `not_decrypted` says how much was left out; 0 is the
+  normal answer. See
+  [End-to-end encryption](configuration.md#end-to-end-encryption).
 - **A notebook filter applies to all of them** when you set one: see
   [With a notebook filter](#with-a-notebook-filter).
 
@@ -44,7 +50,9 @@ Lists the notebooks as a tree with the number of notes in each. It takes no
 arguments. Use it to learn the notebooks' names and ids before a search, or
 before creating a note.
 
-Returns a list of top-level notebooks, each with:
+Returns `result`, the list of top-level notebooks, and `not_decrypted`, how many
+notebooks were left out because the server's Joplin hasn't decrypted their names
+yet. Each notebook has:
 
 | Field | Type | |
 |---|---|---|
@@ -54,27 +62,30 @@ Returns a list of top-level notebooks, each with:
 | `children` | list | Its sub-notebooks, in the same shape |
 
 ```json
-[
-  {
-    "id": "c7d1e5a09b3f4c2d8e6f1a0b9c8d7e6f",
-    "name": "Inbox",
-    "note_count": 4,
-    "children": []
-  },
-  {
-    "id": "9c40d1e7a3b24f58b6c9e0f1a2d3b4c5",
-    "name": "Work",
-    "note_count": 57,
-    "children": [
-      {
-        "id": "0b7e3f9a1c2d4e5f8a7b6c5d4e3f2a1b",
-        "name": "Projects",
-        "note_count": 31,
-        "children": []
-      }
-    ]
-  }
-]
+{
+  "result": [
+    {
+      "id": "c7d1e5a09b3f4c2d8e6f1a0b9c8d7e6f",
+      "name": "Inbox",
+      "note_count": 4,
+      "children": []
+    },
+    {
+      "id": "9c40d1e7a3b24f58b6c9e0f1a2d3b4c5",
+      "name": "Work",
+      "note_count": 57,
+      "children": [
+        {
+          "id": "0b7e3f9a1c2d4e5f8a7b6c5d4e3f2a1b",
+          "name": "Projects",
+          "note_count": 31,
+          "children": []
+        }
+      ]
+    }
+  ],
+  "not_decrypted": 0
+}
 ```
 
 ## `joplin_search`
@@ -96,7 +107,10 @@ the match is. The query takes
 | `query` | string | required | Any Joplin search query |
 | `limit` | integer | `10` | 1 to 100 |
 
-Returns a list of hits, in Joplin's order:
+Returns `result`, the list of hits in Joplin's order, and `not_decrypted`. Above
+0, that many notes couldn't be searched because the server's Joplin hasn't
+decrypted them yet, so the results may be incomplete. It counts every such note
+you can see, since nobody can tell which of them would match. Each hit has:
 
 | Field | Type | |
 |---|---|---|
@@ -110,18 +124,21 @@ Returns a list of hits, in Joplin's order:
 | `section_heading` | string or null | That section's heading |
 
 ```json
-[
-  {
-    "id": "4be0a1c2d3e4f5061728394a5b6c7d8e",
-    "title": "Cabinet quotes",
-    "excerpt": "Three quotes so far. - Northside: 8,400 - Hale & Sons: 9,150, installed",
-    "notebook_id": "0b7e3f9a1c2d4e5f8a7b6c5d4e3f2a1b",
-    "updated_time": "2026-11-09T21:40:27.512000+00:00",
-    "snippet": "…- Hale & Sons: 9,150, installed - Westbrook: waiting on a site visit…",
-    "section": "1",
-    "section_heading": "Quotes"
-  }
-]
+{
+  "result": [
+    {
+      "id": "4be0a1c2d3e4f5061728394a5b6c7d8e",
+      "title": "Cabinet quotes",
+      "excerpt": "Three quotes so far. - Northside: 8,400 - Hale & Sons: 9,150, installed",
+      "notebook_id": "0b7e3f9a1c2d4e5f8a7b6c5d4e3f2a1b",
+      "updated_time": "2026-11-09T21:40:27.512000+00:00",
+      "snippet": "…- Hale & Sons: 9,150, installed - Westbrook: waiting on a site visit…",
+      "section": "1",
+      "section_heading": "Quotes"
+    }
+  ],
+  "not_decrypted": 0
+}
 ```
 
 `snippet`, `section` and `section_heading` are null when the query has no plain
@@ -248,6 +265,7 @@ Returns:
 |---|---|---|
 | `notes` | list | One `joplin_read` result for each note found, in the order asked, each id once |
 | `not_found` | list of strings | The ids that are missing, hidden by the notebook filter, or locked in Joplin, alike |
+| `not_decrypted` | list of strings | The ids of notes that exist and that the server's Joplin hasn't decrypted yet. They aren't empty |
 | `budget` | integer | The characters the bodies shared |
 
 A note cut short has `next_offset` set; read the rest, or one section of it,
@@ -272,6 +290,7 @@ Returns:
 | `notes` | list | Each note's `id`, `title`, `updated_time` and `is_todo` |
 | `total` | integer | How many notes the notebook holds |
 | `next_offset` | integer or null | Where the next page starts; null on the last page |
+| `not_decrypted` | integer | The notebook's notes left out because the server's Joplin hasn't decrypted them yet; `total` doesn't count them |
 
 Only the notebook's own notes are listed: [`joplin_overview`](#joplin_overview)
 shows its sub-notebooks. Notes in the trash and conflict copies are left out,
@@ -289,7 +308,9 @@ own updated time, so a new note counts too.
 | `days` | integer | `7` | 1 to 3650 |
 | `limit` | integer | `20` | 1 to 100 |
 
-Returns a list of:
+Returns `result`, the list of notes, and `not_decrypted`, how many recent notes
+were left out because the server's Joplin hasn't decrypted them yet. Each note
+has:
 
 | Field | Type | |
 |---|---|---|
@@ -298,13 +319,16 @@ Returns a list of:
 | `updated_time` | string | When it was last changed |
 
 ```json
-[
-  {
-    "id": "a03be000b6aa4b0fa66b9d2070974c55",
-    "title": "Call the electrician",
-    "updated_time": "2026-11-12T17:09:49.545000+00:00"
-  }
-]
+{
+  "result": [
+    {
+      "id": "a03be000b6aa4b0fa66b9d2070974c55",
+      "title": "Call the electrician",
+      "updated_time": "2026-11-12T17:09:49.545000+00:00"
+    }
+  ],
+  "not_decrypted": 0
+}
 ```
 
 ## `joplin_semantic_search`
@@ -368,13 +392,14 @@ Returns:
 | `deleted` | integer | Notes dropped from the index (deleted in Joplin, or hidden by the filter) |
 | `total` | integer | The notes visible in Joplin when the sync ran |
 | `model` | string | The embedding model in use |
+| `not_decrypted` | integer | Visible notes the server's Joplin hasn't decrypted yet, so they aren't in the index. A later sync takes them in |
 
 `added`, `updated` and `deleted` count notes with text. A note with no text has
 nothing to embed: it is looked at once for each version of it and counted in
 none of them, only in `total`.
 
 ```json
-{ "added": 3, "updated": 1, "deleted": 0, "total": 158, "model": "BAAI/bge-small-en-v1.5" }
+{ "added": 3, "updated": 1, "deleted": 0, "total": 158, "model": "BAAI/bge-small-en-v1.5", "not_decrypted": 0 }
 ```
 
 - The first build downloads the embedding model and embeds every note, which
@@ -411,6 +436,7 @@ Returns:
 | `created_time` | string or null | When Joplin created it. Null for a repeat (`already_created: true`), and when Joplin's answer was lost or didn't say |
 | `already_created` | boolean | `true` when this exact request made the note a moment ago and nothing new was written |
 | `chars`, `body_sha256` | integer, string | The text's length and SHA-256, to check it without reading it back |
+| `warning` | string or null | Set when the note is saved and may not sync yet, because the server's Joplin holds notes it hasn't decrypted ([when it can tell](configuration.md#end-to-end-encryption)) |
 
 ```json
 {
@@ -419,7 +445,10 @@ Returns:
   "notebook_id": "c7d1e5a09b3f4c2d8e6f1a0b9c8d7e6f",
   "notebook": "Inbox",
   "created_time": "2026-11-12T17:09:49.545000+00:00",
-  "already_created": false
+  "already_created": false,
+  "chars": 27,
+  "body_sha256": "862d3600099608cab48401d1b97637b479e3dec098fe25b4346a5b059d6e0e83",
+  "warning": null
 }
 ```
 
@@ -464,7 +493,8 @@ note in the call.
 - A call in which nothing was created, and nothing is in doubt, fails with an
   error, as `joplin_create_note` does.
 
-Returns `notes`, one entry for each note in the order given:
+Returns `warning`, as for `joplin_create_note` and once for the whole call, and
+`notes`, one entry for each note in the order given:
 
 | Field | Type | |
 |---|---|---|
@@ -623,6 +653,8 @@ ones that need you.
 | `The requested Joplin resource was not found.` | No note has that id, or the filter hides it |
 | `Joplin returned an unexpected response (HTTP <status>).` | Joplin answered with an error of its own |
 | `The server's notebook settings (…) don't match Joplin's notebooks, so this is refused until they are fixed. …` | A notebook named in `SBJ_NOTEBOOKS`, `SBJ_EXCLUDE_NOTEBOOKS`, `SBJ_WRITE_NOTEBOOKS` or `SBJ_EDIT_NOTEBOOKS` was renamed, deleted or duplicated. The client isn't told which one |
+| `The server's Joplin hasn't decrypted all its notebooks yet, so the server's notebook settings can't be matched to them …` | A notebook setting names a title, and that title may be one Joplin can't read yet. Unlock Joplin, or name notebooks by id ([End-to-end encryption](configuration.md#end-to-end-encryption)) |
+| `This note exists, but the server's Joplin hasn't decrypted it yet, so it can't be read or changed. It isn't empty. …` | Joplin on the server's machine needs the encryption password, or is still decrypting |
 | `Semantic search needs the optional '<package>' dependency. …` | The `[semantic]` install is missing |
 | `Unknown SBJ_EMBEDDING_BACKEND …` / `Unknown SBJ_VECTOR_STORE …` | A semantic setting has a value the server doesn't know |
 | `A full rebuild can take longer than a remote tool call may run. …` | `joplin_reindex` with `full: true` over HTTP |
@@ -634,7 +666,7 @@ ones that need you.
 | `The title doesn't match the note's current title, so nothing was changed. …` | Read the note again and give its title as it is |
 | `The note has changed since it was read (its text's checksum is different), so nothing was changed. …` | Read it again and make the change on what it says now |
 | `Edit N: its old text isn't in the note …` / `Edit N: its old text appears K times …` | That edit's `old` must be copied exactly and found once |
-| `This note is in Joplin's trash …`, `… is a conflict copy …`, `… hasn't been decrypted …`, `… isn't Markdown …` | Notes no tool changes |
+| `This note is in Joplin's trash …`, `… is a conflict copy …`, `… isn't Markdown …` | Notes no tool changes |
 | `second-brain-joplin couldn't complete this request. The server's log says where.` | A failure nobody planned for (a bug). The log names its class and place, never its text ([troubleshooting.md](troubleshooting.md#a-tool-answers-with-an-error)) |
 | `The search index in SBJ_INDEX_DIR belongs to …. Give each server an index directory of its own.` | Another Second Brain server keeps its index in that directory |
 | `The change would remove N reference(s) to the note's attachments …` | Keep every `:/<id>` of an attachment |

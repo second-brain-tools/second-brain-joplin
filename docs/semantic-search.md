@@ -26,6 +26,10 @@ fresh automatically. In HTTP mode the server also syncs it in the background eve
 is refused there, because a full rebuild can outlast a remote tool call; use the
 command above on the server's machine (see [remote-access.md](remote-access.md)).
 
+Notes that Joplin hasn't decrypted yet are left out of the index and counted in
+`not_decrypted`; a later sync takes them in. The index itself holds your notes'
+text unencrypted ([End-to-end encryption](configuration.md#end-to-end-encryption)).
+
 ## Installation
 
 Semantic search is an optional extra so the base install stays light:

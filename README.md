@@ -65,6 +65,9 @@ See [docs/install.md](docs/install.md) for step-by-step setup, including Claude 
 connectors (claude.ai, the Claude apps, Cowork) can reach it through a tunnel. See
 [docs/remote-access.md](docs/remote-access.md).
 
+If your Joplin uses end-to-end encryption, read
+[End-to-end encryption](docs/configuration.md#end-to-end-encryption) first.
+
 ---
 
 ## MCP Tools
@@ -217,7 +220,8 @@ The [PARA method](https://fortelabs.com/blog/para/) works well with Joplin. See 
 | [v1.2 — Edit](https://github.com/second-brain-tools/second-brain-joplin/milestone/7) | Change notes safely; search results that say where the match is; reading by section | Done |
 | [v1.3 — Core](https://github.com/second-brain-tools/second-brain-joplin/milestone/9) | Sign-in, logging, serving and the search engine shared with the other Second Brain servers; the client named in the log | Done |
 | v1.4 | A setting for the longest note the write tools accept (`SBJ_MAX_NOTE_CHARS`) | Done |
-| [v1.5 — Organise](https://github.com/second-brain-tools/second-brain-joplin/milestone/8) | Move, trash, tags, to-dos, notebooks and attachments | Planned |
+| v1.5 | Notes that Joplin hasn't decrypted yet are named and counted, never shown as empty | Done |
+| [v1.6 — Organise](https://github.com/second-brain-tools/second-brain-joplin/milestone/8) | Move, trash, tags, to-dos, notebooks and attachments | Planned |
 
 ---
 

@@ -19,6 +19,13 @@ MISSING = "0" * 32
 LONG = "1" * 32
 
 
+def _mock_all_decrypted() -> None:
+    """Joplin has no note it hasn't decrypted: what a search asks after its hits (#117)."""
+    respx.get(f"{BASE_URL}/notes").mock(
+        return_value=httpx.Response(200, json={"items": [], "has_more": False})
+    )
+
+
 def _ms(seconds_ago: float) -> int:
     return int((time.time() - seconds_ago) * 1000)
 
@@ -58,7 +65,7 @@ async def test_overview_builds_tree_with_counts() -> None:
     async with Client(mcp) as client:
         result = await client.call_tool("joplin_overview", {})
 
-    tree = result.data
+    tree = result.data.result
     assert len(tree) == 1
     assert _attr(tree[0], "name") == "Inbox"
     assert _attr(tree[0], "note_count") == 2
@@ -69,6 +76,7 @@ async def test_overview_builds_tree_with_counts() -> None:
 
 @respx.mock
 async def test_search_returns_excerpts() -> None:
+    _mock_all_decrypted()
     long_body = "word " * 100  # > 200 chars once joined
     respx.get(f"{BASE_URL}/search").mock(
         return_value=httpx.Response(
@@ -82,7 +90,7 @@ async def test_search_returns_excerpts() -> None:
     async with Client(mcp) as client:
         result = await client.call_tool("joplin_search", {"query": "word"})
 
-    hit = result.data[0]
+    hit = result.data.result[0]
     assert _attr(hit, "id") == "1"
     excerpt = _attr(hit, "excerpt")
     assert excerpt.endswith("…")
@@ -91,12 +99,13 @@ async def test_search_returns_excerpts() -> None:
 
 @respx.mock
 async def test_search_empty_returns_empty_list() -> None:
+    _mock_all_decrypted()
     respx.get(f"{BASE_URL}/search").mock(
         return_value=httpx.Response(200, json={"items": [], "has_more": False})
     )
     async with Client(mcp) as client:
         result = await client.call_tool("joplin_search", {"query": "nomatch"})
-    assert result.data == []
+    assert result.data.result == []
 
 
 @respx.mock
@@ -150,7 +159,7 @@ async def test_recent_filters_by_days() -> None:
     async with Client(mcp) as client:
         result = await client.call_tool("joplin_recent", {"days": 7})
 
-    ids = [_attr(note, "id") for note in result.data]
+    ids = [_attr(note, "id") for note in result.data.result]
     assert ids == ["new"]
 
 
@@ -281,12 +290,13 @@ async def test_out_of_range_arguments_are_refused_before_joplin_is_called(
 
 @respx.mock
 async def test_limits_at_the_ceiling_are_accepted() -> None:
+    _mock_all_decrypted()
     respx.get(f"{BASE_URL}/search").mock(
         return_value=httpx.Response(200, json={"items": [], "has_more": False})
     )
     async with Client(mcp) as client:
         result = await client.call_tool("joplin_search", {"query": "q", "limit": 100})
-    assert result.data == []
+    assert result.data.result == []
 
 
 # -- the outline, and one section (#99) --------------------------------------------

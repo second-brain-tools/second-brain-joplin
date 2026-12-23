@@ -40,7 +40,11 @@ def register(mcp: FastMCP) -> None:
     @mcp.tool(annotations=LOCAL_INDEX_WRITE)
     @guarded
     async def joplin_reindex(ctx: Context, full: bool = False) -> ReindexResult:
-        """Sync the semantic index. ``full=True`` re-embeds every note from scratch."""
+        """Sync the semantic index. ``full=True`` re-embeds every note from scratch.
+
+        ``not_decrypted`` counts notes left out until the server's Joplin has
+        decrypted them.
+        """
         app = app_context(ctx)
         if full and app.remote:
             raise ToolError(
@@ -60,4 +64,5 @@ def register(mcp: FastMCP) -> None:
             deleted=stats.deleted,
             total=stats.total,
             model=stats.model_name,
+            not_decrypted=stats.not_ready,
         )

@@ -125,13 +125,20 @@ async def test_stateless_requests_need_no_session() -> None:
                 assert await client.list_tools()
 
 
+def _mock_all_decrypted() -> None:
+    respx.get(f"{BASE_URL}/notes").mock(
+        return_value=httpx.Response(200, json={"items": [], "has_more": False})
+    )
+
+
 @respx.mock
 async def test_healthz_up() -> None:
+    _mock_all_decrypted()
     respx.get(f"{BASE_URL}/ping").mock(return_value=httpx.Response(200, text="JoplinClipperServer"))
     async with serving(opts(no_auth=True)) as running, raw_client(running) as http:
         response = await http.get("/healthz")
     assert response.status_code == 200
-    assert response.json() == {"server": True, "joplin": True}
+    assert response.json() == {"server": True, "joplin": True, "not_decrypted": 0}
 
 
 @pytest.mark.parametrize(
@@ -145,7 +152,7 @@ async def test_healthz_joplin_down(failure: Exception) -> None:
     async with serving(opts(no_auth=True)) as running, raw_client(running) as http:
         response = await http.get("/healthz")
     assert response.status_code == 503
-    assert response.json() == {"server": True, "joplin": False}
+    assert response.json() == {"server": True, "joplin": False, "not_decrypted": None}
 
 
 @pytest.mark.parametrize("raw", ["soon", "0", "-1"])
@@ -154,18 +161,20 @@ async def test_healthz_answers_with_an_unreadable_timeout(
     raw: str, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """It reads the settings on every request: a bad value must not break it."""
+    _mock_all_decrypted()
     respx.get(f"{BASE_URL}/ping").mock(return_value=httpx.Response(200, text="JoplinClipperServer"))
     async with serving(opts(no_auth=True)) as running, raw_client(running) as http:
         monkeypatch.setenv("SBJ_JOPLIN_TIMEOUT", raw)
         response = await http.get("/healthz")
     assert response.status_code == 200
-    assert response.json() == {"server": True, "joplin": True}
+    assert response.json() == {"server": True, "joplin": True, "not_decrypted": 0}
 
 
 @pytest.mark.parametrize("hold", [False, True])
 @respx.mock
 async def test_healthz_asks_joplin_every_time_whatever_the_tools_learned(hold: bool) -> None:
     """It has a client of its own, so it never answers from the tools' hold."""
+    _mock_all_decrypted()
     ping = respx.get(f"{BASE_URL}/ping").mock(side_effect=httpx.ReadTimeout("slow"))
     respx.get(f"{BASE_URL}/folders").mock(side_effect=httpx.ReadTimeout("slow"))
     async with serving(opts(no_auth=True)) as running:
@@ -175,11 +184,12 @@ async def test_healthz_asks_joplin_every_time_whatever_the_tools_learned(hold: b
         ping.mock(return_value=httpx.Response(200, text="JoplinClipperServer"))
         async with raw_client(running) as http:
             response = await http.get("/healthz")
-    assert response.json() == {"server": True, "joplin": True}
+    assert response.json() == {"server": True, "joplin": True, "not_decrypted": 0}
 
 
 @respx.mock
 async def test_unknown_host_header_is_refused() -> None:
+    _mock_all_decrypted()
     respx.get(f"{BASE_URL}/ping").mock(return_value=httpx.Response(200, text="JoplinClipperServer"))
     options = opts(public_url="https://joplin.example.com")
     async with serving(options) as running:

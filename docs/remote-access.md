@@ -54,9 +54,15 @@ silently run the wrong mode.
 - **Host check.** A request whose `Host` header isn't a loopback name or the
   public URL's host is answered `421` before it reaches MCP. This blocks DNS
   rebinding against the loopback port.
-- **`/healthz`** answers `{"server": true, "joplin": true}` with `200`, or
-  `"joplin": false` with `503` when Joplin Desktop isn't answering. It carries no
-  note data, version or configuration, because it is never behind sign-in.
+- **`/healthz`** answers `{"server": true, "joplin": true, "not_decrypted": 0}` with
+  `200`, or `"joplin": false` with `503` when Joplin Desktop isn't answering.
+  `not_decrypted` is how many notes Joplin holds that it hasn't decrypted yet,
+  counted up to 100, and null when that can't be asked. It never changes the
+  status: watch for a number that stays above 0, which means Joplin needs its
+  [encryption password](configuration.md#end-to-end-encryption). The route carries
+  no note text, title, id, version or configuration, because it is never behind
+  sign-in. The number does tell a caller that the vault is encrypted and that some
+  notes are waiting, and it counts notes a notebook filter hides.
   Keep it off the public internet anyway (see your tunnel's firewall rules).
 
 ### Start-up refusals
