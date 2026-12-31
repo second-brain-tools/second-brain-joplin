@@ -22,6 +22,7 @@ can't be switched off.
 
 import json
 import os
+import re
 import time
 import uuid
 from collections.abc import Callable
@@ -30,6 +31,10 @@ from pathlib import Path
 from typing import Any
 
 DAY = 86_400
+# The whole of a name :meth:`Journal.record` gives an entry: the time in microseconds
+# (20 digits), the note's id, the tool and a random part. A file in the directory
+# whose name isn't this one is not the journal's, and is never pruned.
+ENTRY_NAME = re.compile(r"(\d{20})-[0-9a-fA-F]{32}-\w+-[0-9a-f]{12}\.json")
 
 
 class JournalError(Exception):
@@ -236,10 +241,10 @@ class Journal:
 
 def _stamp(path: Path) -> float | None:
     """When an entry was made, from its file name; None for a name that isn't one."""
-    try:
-        return int(path.name.split("-", 1)[0]) / 1_000_000
-    except ValueError:
+    named = ENTRY_NAME.fullmatch(path.name)
+    if named is None:
         return None
+    return int(named.group(1)) / 1_000_000
 
 
 _FIELDS = (

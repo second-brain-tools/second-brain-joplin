@@ -38,6 +38,7 @@ class AppContext:
     _semantic: SemanticSearchService | None = field(default=None, init=False, repr=False)
     _journal: Journal | None = field(default=None, init=False, repr=False)
     _note_locks: dict[str, asyncio.Lock] = field(default_factory=dict, init=False, repr=False)
+    _change_lock: asyncio.Lock = field(default_factory=asyncio.Lock, init=False, repr=False)
 
     def journal(self) -> Journal:
         """The journal of kept copies (journal.py), from the settings."""
@@ -52,6 +53,11 @@ class AppContext:
     def note_lock(self, note_id: str) -> asyncio.Lock:
         """One lock per note: two changes to the same note run one after the other."""
         return self._note_locks.setdefault(note_id, asyncio.Lock())
+
+    def change_lock(self) -> asyncio.Lock:
+        """One lock for the whole server, around counting today's changes and keeping
+        the new one, so changes made at the same moment can't pass the daily limit."""
+        return self._change_lock
 
     async def scope(self) -> NotebookScope:
         """The notebooks a tool may see, resolved against Joplin now (scope.py).
