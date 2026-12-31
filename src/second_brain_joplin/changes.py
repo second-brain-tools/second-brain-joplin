@@ -23,6 +23,9 @@ supplies only how the new body is made from the old one. In this order:
     read again to say whether the change arrived.
 
 All of it runs under a lock for the note, so two changes to one note never interleave.
+Steps 8 and 9 run under one lock for the whole server as well, so changes to
+different notes made at the same moment can't pass the daily limit together; Joplin
+is never called while it is held.
 Audit lines name the tool, the note's id and the caller: never a title or text.
 """
 
@@ -197,12 +200,6 @@ async def change_note(app: AppContext, request: ChangeRequest) -> ChangedNote:
 
         journal = app.journal()
         limit = app.settings.changes_per_day
-        if await asyncio.to_thread(journal.changes_today) >= limit:
-            resets = time.strftime("%Y-%m-%d %H:%M", time.localtime(journal.next_day()))
-            raise ToolError(
-                f"The server's limit of {limit} changes a day is reached, so nothing was "
-                f"changed. It resets at {resets} (the server's time)."
-            )
         new_sha = sha256(new_body)
         who = caller_id()
         client = this_calls_client()
@@ -219,21 +216,31 @@ async def change_note(app: AppContext, request: ChangeRequest) -> ChangedNote:
                 client,
             )
 
-        try:
-            entry = await asyncio.to_thread(
-                functools.partial(
-                    journal.record,
-                    tool=request.tool,
-                    caller=who,
-                    note=note,
-                    new_chars=len(new_body),
-                    old_sha256=current,
-                    new_sha256=new_sha,
+        # Counting today's changes and keeping this one are one step for the whole
+        # server, so changes to different notes made at the same moment can't pass the
+        # limit together. Only the journal is touched while the lock is held.
+        async with app.change_lock():
+            if await asyncio.to_thread(journal.changes_today) >= limit:
+                resets = time.strftime("%Y-%m-%d %H:%M", time.localtime(journal.next_day()))
+                raise ToolError(
+                    f"The server's limit of {limit} changes a day is reached, so nothing was "
+                    f"changed. It resets at {resets} (the server's time)."
                 )
-            )
-        except JournalError as exc:
-            logger.warning("the journal couldn't be written: %s", exc.detail)
-            raise ToolError(str(exc)) from exc
+            try:
+                entry = await asyncio.to_thread(
+                    functools.partial(
+                        journal.record,
+                        tool=request.tool,
+                        caller=who,
+                        note=note,
+                        new_chars=len(new_body),
+                        old_sha256=current,
+                        new_sha256=new_sha,
+                    )
+                )
+            except JournalError as exc:
+                logger.warning("the journal couldn't be written: %s", exc.detail)
+                raise ToolError(str(exc)) from exc
 
         result = ChangedNote(
             id=note_id,

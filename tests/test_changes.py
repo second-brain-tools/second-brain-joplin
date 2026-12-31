@@ -21,7 +21,7 @@ from second_brain_joplin.changes import ChangeRequest, change_note, sha256
 from second_brain_joplin.config import DEFAULT_MAX_NOTE_CHARS, Settings
 from second_brain_joplin.context import AppContext
 from second_brain_joplin.joplin_client import JoplinClient
-from second_brain_joplin.journal import DAY, Journal, JournalError
+from second_brain_joplin.journal import DAY, ENTRY_NAME, Journal, JournalError
 from second_brain_joplin.server import create_server
 
 BODY = "# Plan\n\nOld text.\n"
@@ -271,6 +271,24 @@ async def test_a_change_that_failed_does_not_count(
     assert json.loads(_journal_files()[0].read_text())["outcome"] == "failed"
 
 
+async def test_two_changes_to_two_notes_at_once_do_not_pass_the_limit_together(
+    joplin: FakeJoplin, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("SBJ_CHANGES_PER_DAY", "1")
+    other = joplin.note("Other", BODY, joplin.ids["projects"])
+    app = _app()
+    results = await asyncio.gather(
+        change_note(app, _request(joplin.note_id)),
+        change_note(app, _request(other, title="Other")),
+        return_exceptions=True,
+    )
+    ok = [r for r in results if not isinstance(r, BaseException)]
+    refused = [r for r in results if isinstance(r, ToolError)]
+    assert len(ok) == 1 and len(refused) == 1
+    assert "limit of 1 changes a day is reached" in str(refused[0])
+    assert len(joplin.puts) == 1 and len(_journal_files()) == 1
+
+
 # -- repeats, lost answers, one change at a time ---------------------------------------------
 
 
@@ -380,6 +398,27 @@ def test_the_size_cap_drops_the_oldest_but_never_the_last_day(tmp_path: Path) ->
     )
     assert journal.prune() == 1  # the old one; the two from today stay though over the cap
     assert len(journal.entries()) == 2
+
+
+def test_pruning_takes_only_files_named_as_the_journal_names_them(tmp_path: Path) -> None:
+    clock = [100.0 * DAY]
+    journal = Journal(tmp_path / "j", days=2, max_mb=1, clock=lambda: clock[0])
+    kept = journal.record(
+        tool="t", caller="c", note=_note("kept"), new_chars=1, old_sha256="o", new_sha256="n"
+    )
+    assert ENTRY_NAME.fullmatch(kept.name)
+    clock[0] += DAY + 1  # past the last day, so the size cap could drop it
+    # A name the journal gives, from long ago, with its content damaged: it still goes.
+    damaged = journal.directory / f"{1000 * 1_000_000:020d}-{'a' * 32}-t-{'0' * 12}.json"
+    damaged.write_text("{not json")
+    # Not the journal's: never deleted, and not counted toward the size cap either.
+    report = journal.directory / "2024-report.json"
+    report.write_text(json.dumps({"report": "x" * 2 * 1024 * 1024}))
+    notes = journal.directory / "1-notes.json"
+    notes.write_text("{}")
+    assert journal.prune() == 1
+    assert not damaged.exists() and report.exists() and notes.exists()
+    assert [e.old_body for e in journal.entries()] == ["kept"]
 
 
 def test_the_day_resets_at_local_midnight(tmp_path: Path) -> None:

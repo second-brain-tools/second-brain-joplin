@@ -6,6 +6,19 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+### Fixed
+
+- **Changes made at the same moment can no longer pass `SBJ_CHANGES_PER_DAY`
+  together.** Counting the day's changes and keeping the copy of the new one are now
+  one step for the whole server. Before, only the note was locked, so changes to
+  different notes could all be counted before any was kept. Joplin isn't called
+  while that step runs, so changes to different notes still go to Joplin side by side.
+- **Pruning the journal deletes only the journal's own files.** A `*.json` file in
+  `SBJ_UNDO_DIR` is pruned only when its whole name has the form the journal gives
+  its copies; a file such as `2024-report.json` used to be read as a copy from 1970
+  and deleted. Files of another name don't count toward `SBJ_UNDO_MAX_MB` either. A
+  copy with a journal name is still pruned when its content is damaged.
+
 ## [1.5.0] — Not decrypted yet
 
 ### Added
